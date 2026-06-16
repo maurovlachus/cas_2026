@@ -1,0 +1,375 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{stfloats}
+\usepackage{xcolor}
+\usepackage{mathtools}
+\usepackage{tikz}
+\usetikzlibrary{decorations.markings, arrows}
+\usepackage{amsthm}
+\usepackage[european]{circuitikz}
+\usepackage[a4paper, portrait, margin=0.6in]{geometry}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+		T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\ctikzset{tripoles/mos style=arrows}
+\ctikzset{transistors/arrow pos=end}	
+
+\begin{document}
+	
+	\title{Stability Analysis of Multi-Loop Voltage Regulators using Signal Flow Graphs and Driving Point Impedance
+	}
+	
+	\author{
+		\IEEEauthorblockN{Petru-Rares Moldovan}
+		\IEEEauthorblockA{\textit{Technical University of Cluj-Napoca}\\
+			Cluj-Napoca\\
+			moldovan.pe.rares@student.utcluj.ro}		
+		\and
+		\IEEEauthorblockN{Cosmin-Sorin Plesa}
+		\IEEEauthorblockA{\textit{Infineon Technologies}\\
+			Cluj-Napoca \\
+			cosmin-sorin.plesa@infineon.com}
+		\and % Separates 1st and 2nd author on the first row
+		\IEEEauthorblockN{Marius Neag}
+		\IEEEauthorblockA{\textit{Technical University of Cluj-Napoca}\\
+			Cluj-Napoca \\
+			marius.neag@bel.utcluj.ro}}
+	\maketitle
+	c
+	
+	\begin{abstract}		
+		The increasing complexity of automotive PMICs and the trend towards capacitorless voltage regulators (VREGs) demands advanced regulator architectures such as dual-loop systems, but analyzing the stability of such multi-loop structures is challenging. This paper explores the use of Signal Flow Graphs (SFGs) and the Driving Point Impedance (DPI) concepts as a systematic method for deriving transfer functions and assessing the stability of multi-loop regulators, focusing on a dual-loop example.
+	\end{abstract}
+	
+	
+	
+	\section{Introduction}
+	The field of automotive power management integrated circuits (PMICs) is evolving rapidly, driven by the increasing complexity and performance requirements of modern vehicles. Consequently, there is a strong trend towards integrating multiple voltage regulators onto a single silicon die, all of them operating without large off-chip output caps in order to reduce the BOM. However, achieving stability, high performance and low current consumption without large external capacitors presents significant design challenges, often demanding more sophisticated control loop architectures.
+	
+	
+	
+	\section{The High-Gain, Fast-Transient Voltage Regulator Challenge}
+	Designing a VREG that simultaneously achieves good performances in both DC operation (low offset, good line and load regulation) and fast transient response (high slew rate and wide bandwidth) is becoming increasingly difficult when relying on a single regulation loop. A single operational transconductance amplifier (OTA), which usually implements the error amplifier of the regulation loop, must meet concurrent specifications: a large open-loop DC voltage gain and large, well-matched transistors in order to minimize steady-state error but also a large unity-gain-bandwidth, with secondary poles pushed further up in frequency in order to ensure suitable phase- and gain margins, as well as fast responses to abrupt changes of the load current or input voltage.\\
+	All these requirements impose severe design trade-offs all by themselves in OTA design, especially within the power, area, and noise constraints of automotive-grade ICs. Multi-loop voltage regulators have emerged as a possible way to overcome these limitations. By decoupling the conflicting requirements, the dual-loop architecture allows independent optimization of speed and precision, sidestepping the trade-offs.
+	
+	\begin{figure}[t]
+		\vspace*{-5mm}
+		\centering
+		\begin{tikzpicture}[scale = 0.65, transform shape]
+			% Paths, nodes and wires:
+				\draw node[gm amp, yscale=-1] (N2) at (4, 6.5) {} node[anchor=center] at (N2.center){$G_{m1}$};
+			\draw node[gm amp, yscale=-1] (N1) at (8, 6) {} node[anchor=center] at (N1.text){$G_{m2}$};
+			\draw node[nmos, xscale=2, yscale=2] (M_{Pass}) at (12, 6) {} node[anchor=west] at (M_{Pass}.text){$M_{Pass}$};
+			
+			% 2. COMPONENT LABELS (Tied dynamically to the OTA centers)
+			\node[shape=rectangle, inner sep=0, minimum width=0.965cm, minimum height=0.465cm] at ([yshift=1.25cm]N1.center){$innerOTA$};
+			\node[shape=rectangle, inner sep=0, minimum width=0.965cm, minimum height=0.465cm] at ([yshift=1.25cm]N2.center){$outerOTA$};
+			
+			% 3. RIGHT-SIDE RESISTOR DIVIDER & PASS MOS
+			\draw (12, 4) to[R, l={$R_f$}] (12, 2);
+			\draw (12, 1.5) to[R, l={$R_g$}] (12, -0.25);
+			\draw node[tlground] at (12, -0.5) {};
+			\draw (12, -0.25) -- (12, -0.5);
+			\draw (12, 1.5) -| (12, 2);
+			\draw node[circ] at (12, 2) {};
+			\draw node[circ] at (12, 4) {};
+			
+			\draw node[vcc] (V_{in}) at (12, 7.54) {} node[anchor=south] at (V_{in}.north){$V_{DD\_2V5}$};
+			\draw (12, 4) -| (12, 4.934); % Connect to M_Pass Source
+			
+			% Vout line
+			\draw (12, 4) -- (14.5, 4);
+			\draw node[ocirc] (N4) at (14.5, 4) {} node[anchor=south] at ([yshift=0.14cm, xshift = -1cm]N4.west){$V_{OUT\_1V5} = V_L$};
+			
+			% 4. DYNAMIC CONNECTIONS FOR Gm1 (outerOTA)
+			% Positive input (+) connects to V_ref
+			\draw (N2.+) -- ++(-0.5, 0) node[ocirc] (N3) {} node[anchor=east] at ([xshift=-0.09cm]N3.west){$V_{ref}$};
+			% Negative input (-) connects to R_f/R_g divider
+			\draw (N2.-) -- ++(-0.5, 0) |- (12, 2);
+			% Output connects directly to Gm2 positive input (+)
+			\draw (N2.out) -- (N1.+);
+			
+			% 5. DYNAMIC CONNECTIONS FOR Gm2 (innerOTA)
+			% Negative input (-) connects to V_out node
+			\draw (N1.-) -- ++(-0.5, 0) |- (12, 4);
+			% Output connects to M_Pass Gate (passing through the Z_2 node)
+			\draw (N1.out) -- (10.04, 6) -- (M_{Pass}.G);
+			
+			% 6. Z1, Z2, ZL, and Dots
+			\draw (5.5, 6.5) to[bipole label style={yshift=-0.4cm}, R, l_={$Z_1 = R_1 || C_1$}] (5.5, 4.5);
+			\draw node[tlground] at (5.5, 4.5) {};
+			\draw node[circ] at (5.5, 6.5) {};
+			
+			\draw (10.04, 6) to[bipole label style={yshift=-0.4cm}, R, l_={$Z_2 = R_2 || C_2$}] (10.04, 4.5);
+			\draw node[tlground] at (10.04, 4.5) {};
+			\draw node[circ] at (10.04, 6) {};
+			
+			\draw (13.5, 4) to[R, l={$Z_L$}] (13.5, 2);
+			\draw node[tlground] at (13.5, 2) {};
+			\draw node[circ] at (13.5, 4) {};
+			
+			% 7. EXTRA LABELS
+			\node[shape=rectangle, inner sep=0, minimum width=1.465cm, minimum height=0.465cm] at (10.25, 2.25) {$V_{fb}$};
+			\node[shape=rectangle, inner sep=0, minimum width=0.965cm, minimum height=0.465cm] at (5.5, 7) {$V_1$};
+			\node[shape=rectangle, inner sep=0, minimum width=0.965cm, minimum height=0.465cm] at (10, 6.5) {$V_2$};
+		\end{tikzpicture}		
+		\caption{Dual Loop Regulator Architecture}
+		\label{fig:dualLoop}
+	\end{figure}
+	
+	
+	\section{Stability Analysis of Multi-Loop Systems using Classical Feedback Theory}
+	
+	While stability analysis of circuits with only one feedback loop is well
+	covered by the classical feedback theory and several methods are available for deriving
+	the phase- and gain-margins associated with the circuit return ratio[ cite Bode, Rosenstark, Neag], however extending this approach to circuits with multiple feedback loops is not straightforward.
+	
+	Nonetheless, we can analyse the dual-loop system by breaking the inner loop first and then evaluating the outer loop with the inner loop replaced with its closed-loop equivalent as stated by classical feedback theory.
+	The innerloop comprises the path through the innerOTA and the NMOS power stage and thus it has two poles, one dominated by the node connected to the gate of the power stage and one dominated by the output node of the regulator.
+	
+	
+	
+	\begin{gather}
+		T_{inner} = \frac{G_{m2}R_2}{(1+sR_2C_2)(1+ s \cdot C_L/g_{mp})} 		
+	\end{gather}
+	
+	The dual -loop system is stable if both the inner loop and the equivalent single-loop system meet the usual stability requirements [Grajdeanu \& all, 2022]. Let’s set the condition that the second pole of the inner loop is pushed up above the unity-gain frequency of that loop:
+	
+	\begin{gather}
+		UGF_{inner}	 << f_{p\_out} \\
+		\frac{G_{m2}R_2}{R_2C_2} 	<< \frac{1}{C_L/g_{mp}} \implies \frac{G_{m2}}{C_2} 	<< \frac{g_{mp}}{C_L}
+	\end{gather} 
+	
+	
+	Replacing the inner feedback loop by its closed loop equivalent we obtain:
+	
+	\begin{gather}
+		H_{inner} = \frac{T_{inner}}{1 + T_{inner}} = \frac{\frac{G_{m2}R_2}{(1+sR_2C_2)(1+s/gmp \cdot C_L)}}{1+\frac{G_{m2}R_2}{(1+sR_2C_2)(1+s/gmp \cdot C_L)}} 
+		\\ = \frac{G_{m2}R_2}{(1+sR_2C_2)(1+s/gmp \cdot C_L) + G_{m2}R_2} \\
+		\approx \frac{G_{m2}R_2}{(1+sR_2C_2) + G_{m2}R_2} 
+		\\ = \frac{1}{s\frac{C_2}{G_{m2}} + \frac{1}{G_{m2}R_2} + 1}
+	\end{gather}
+	
+	As we can see, the equivalent closed-loop block of the inner feedback loop is a unity gain low pass filter, with the first pole placed at  $f = \frac{G_{m2}}{2 \pi C_2}$.
+	
+	The loop gain of the entire regulator is now given by the product of $H_{inner}$ and the transmittance of the remaining circuitry, the feedback resistive divider and $G_{m1}$ \& $Z_1$. To ensure the stability of this loop ( and allow for enough margin, considering the gain peaking the inner loop may introduce) , we impose the condition that the UGF of $T_{reg}$ is smaller than the closed-loop bandwidth of $H_{inner}$.
+	
+	
+	
+	\begin{gather}
+		T_{reg} = T_{outer} \cdot H_{inner} \\
+		= \frac{G_{m1}fR_1}{1+sR_1C_1} \cdot \frac{1}{s\frac{C_2}{G_{m2}} + \frac{1}{G_{m2}R_2} + 1} \\
+		\frac{G_{m1}f}{C_1} << \frac{G_{m2}}{C_2}
+	\end{gather}
+	
+	\vspace{2mm}
+	
+	\section{Stability Analysis of Multi-Loop Systems using Signal Flow Graphs and Driving Point Impedance}
+	[Analyzing the stability of systems with multiple interacting feedback loops can be challenging. Traditional methods developed for single-loop systems cannot always be directly applied and finding the right point to break all loops is not possible for all such systems.] Signal Flow Graphs (SFGs) offer a powerful, visual approach to characterize linear circuit networks with loading effects at the input and output ports automatically included in the analysis\cite{b1}. \\
+	An SFG visually captures the cause-and-effect relationships within a linear system and is equivalent to the Nodal Analysis Matrix Equation\cite{b2}:
+	\begin{gather}
+		I = Y \cdot V
+	\end{gather}
+	where Y is the nodal admittance matrix, V is the vector of node voltages and I is the vector of independent current sources. 
+	Mason's Gain formula provides a general method for finding the transfer function between two nodes once the graph has been defined. The determinant of the graph is mathematically equivalent to the determinant of the admittance matrix derived from nodal analysis described by (1).
+	\begin{gather}
+		\Delta = det(Y)
+	\end{gather}	
+	Just as the admittance matrix characteristic equation defines the system natural frequencies, the determinant of the graph contains information about the system poles and zeroes since it defines the loop gain of the system.\\
+	The SFG together with the DPI Technique encompass an analysis method for generating the graph of the system as a direct interpretation of the circuit topology. Once the Signal Flow Graph has been found, Mason's rule and other well-known rules for collapsing graphs can be applied to produce the desired transfer function. \\
+	The technique of DPI analysis is based on the transformation of circuit ports to their Norton equivalent representation and on the sequential application of superposition \cite{b1}.
+	
+	\begin{figure}[b]
+		\centering
+		\begin{tikzpicture}[scale = 0.75, transform shape, midarrow/.style={decoration={markings, mark=at position 0.5 with {\arrow{stealth}}},postaction={decorate}}]
+			% Paths, nodes and wires:
+			\node[draw, circle, label=90:$v_{ref}$] (vref) at (0, 0) {};
+			\node[draw, circle, label=90:$I_{sc1}$] (isc1) at (2, 0) {};
+			\node[draw, circle, label=90:$v_{1}$] (v1) at (4, 0) {};
+			\node[draw, circle, label=90:$I_{sc2}$] (isc2) at (6, 0) {};
+			\node[draw, circle, label=90:$v_{2}$] (v2) at (8, 0) {};
+			\node[draw, circle, label=0:$I_{sc\_L}$] (iscl) at (9, -1) {};
+			\node[draw, circle, label=0:$v_{L}$] (vl) at (9, -2.5) {};
+			\node[draw, circle, label=-90:$I_{sc\_fb}$] (iscfb) at (6, -3) {};
+			\node[draw, circle, label=-90:$v_{fb}$] (vfb) at (4, -3) {};
+			
+			
+			\draw[midarrow](vref) -- node[above] {$G_{m1}$} (isc1);
+			\draw[midarrow](isc1) -- node[above] {$Z_{1}$} (v1);
+			\draw[midarrow](v1) -- node[above] {$G_{m2}$} (isc2);
+			\draw[midarrow](isc2) -- node[above] {$Z_{2}|| \frac{1}{sC_{gs}}$} (v2);
+			
+			\draw[midarrow, bend left = 35] (v2) to node[right] {$g_{mp}$} (iscl);
+			\draw[midarrow, bend right = 35] (v2) to node[left] {$sC_{gs}$} (iscl);
+			
+			\draw[midarrow, bend left = 30](iscl) to node[right] {$Z_{L} || \frac{1}{sC_{gs}} || R_1$} (vl);
+			\draw[midarrow, bend left = 30] (vl) to node[left] {$-g_{mp}$} (iscl);
+			\draw[midarrow, bend left = 50] (vl) to node[left] {$-G_{m2}$} (isc2);
+			\draw[midarrow, bend right = 15] (vl) to node[left] {$sC_{gs}$} (isc2);
+			
+			\draw[midarrow, bend left = 12] (vl) to node[below] {$G_{1}$} (iscfb);
+			\draw[midarrow](iscfb) -- node[above] {$R_{1} || R_{2}$} (vfb);
+			\draw[midarrow, bend left = 40] (vfb) to node[left]{$-G_{m1}$} (isc1);
+			
+			
+		\end{tikzpicture}		
+		\caption{Signal Flow Graph}
+		\label{fig:signalFlowGraph}
+	\end{figure}
+	
+	\section{Computing the Loop Gain of a Multi-Loop Feedback System Numerically using Standard SPICE Simulators}
+	
+	\subsection{Modified Nodal Analysis (MNA)}
+	In a small-signal AC analysis, a linear or linearized circuit is represented by its Admittance Matrix $\mathbf{Y}(s)$. The relationship between the node voltages $\mathbf{v}(s)$ and the independent current sources $\mathbf{J}(s)$ is given by:
+	\begin{equation}
+		\mathbf{Y}(s)\mathbf{v}(s) = \mathbf{J}(s)
+		\label{eq:mna_equation}
+	\end{equation}
+	The matrix $\mathbf{Y}(s)$ can be decomposed into a real conductance matrix $\mathbf{G}$ and a capacitance matrix $\mathbf{C}$:
+	\begin{equation}
+		\mathbf{Y}(s) = \mathbf{G} + s\mathbf{C}
+		\label{eq:Y_decomposition_into_G_and_C}
+	\end{equation}
+	
+	\subsection{Deriving the SFG Adjacency Matrix}
+	A Signal Flow Graph maps a system into the state-space-like topological form:
+	\begin{equation}
+		\mathbf{v} = \mathbf{A}\mathbf{v} + \mathbf{B}\mathbf{u}
+	\end{equation}
+	where $\mathbf{A}$ is the Adjacency Matrix (branch gains between dependent nodes), $\mathbf{u}$ is the vector of external inputs, and $\mathbf{B}$ is the input coupling matrix.
+	
+	To transform the MNA equation into the SFG format, we split $\mathbf{Y}$ into its diagonal components ($\mathbf{Y}_{diag}$) and off-diagonal components ($\mathbf{Y}_{off}$):
+	\begin{equation}
+		(\mathbf{Y}_{diag} + \mathbf{Y}_{off})\mathbf{v} = \mathbf{J} \implies
+		\mathbf{Y}_{diag}\mathbf{v} = -\mathbf{Y}_{off}\mathbf{v} + \mathbf{J}
+	\end{equation}
+	By multiplying both sides by the inverse of the diagonal matrix ($\mathbf{Y}_{diag}^{-1}$), we isolate $\mathbf{v}$:
+	\begin{equation} \label{eq:sfg_derivation}
+		\mathbf{v} = \underbrace{(-\mathbf{Y}_{diag}^{-1} \mathbf{Y}_{off})}_{\mathbf{A}} \mathbf{v} + (\mathbf{Y}_{diag}^{-1}) \mathbf{J}
+	\end{equation}
+	
+	In standard nodal analysis, the independent driving vector $\mathbf{J}$ represents injected node currents. If the system's actual external inputs are voltages (e.g., a reference voltage $v_{ref}$), they manifest as currents injected into the nodes via transconductances or admittances. We can map these voltage inputs ($\mathbf{v}_{in}$) to injected currents via an input transconductance matrix $\mathbf{G}_{in}$:
+%	\begin{equation}
+%		\mathbf{J} = \mathbf{G}_{in} \mathbf{v}_{in}
+%	\end{equation}
+	Substituting this back yields the exact SFG state formulation:
+	\begin{equation}
+		\mathbf{v} = \underbrace{(-\mathbf{Y}_{diag}^{-1} \mathbf{Y}_{off})}_{\mathbf{A}} \mathbf{v} + \underbrace{(\mathbf{Y}_{diag}^{-1}\mathbf{G}_{in})}_{\mathbf{B}} \underbrace{\mathbf{v}_{in}}_{\mathbf{u}}
+	\end{equation}
+	
+	Thus, the exact Signal Flow Graph Adjacency Matrix is defined as:
+	\begin{equation}
+		\mathbf{A}(s) = -\mathbf{Y}_{diag}^{-1}(s) \mathbf{Y}_{off}(s)
+		\label{eq:A_built_by_admittance_matrix}
+	\end{equation}
+	Physically, the element $A_{ij}$ represents the transconductance from node $j$ to node $i$ multiplied by the total self-impedance at node $i$ ($Z_{ii} = 1/Y_{ii}$). This is the fundamental definition of a branch gain in an SFG.
+	
+	
+	Beginning from the $\mathbf{G}$ and $\mathbf{C}$ matrices obtained from a DCOP simulation \eqref{eq:Y_decomposition_into_G_and_C}, one can build the adjacency matrix $\mathbf{A}$ using \eqref{eq:A_built_by_admittance_matrix}.
+	
+	Then, using Mason's Gain Formula in matrix form, we can obtain the global graph determinant $\Delta$: 
+	\begin{equation}
+		\Delta = \det(\mathbf{I} - \mathbf{A}) = 1 - \sum L_i + \sum L_i L_j - \dots
+	\end{equation}
+	
+	In a highly idealized single-loop system, one might be tempted to define the loop gain simply as $T = \Delta - 1$. However, this is fundamentally incorrect for transistor-level circuits. The global determinant $\Delta$ encompasses \textit{all} loops in the network, including the minor local loops intrinsic to active devices (such as diode connections, Early effect impedances, and parasitic capacitances). Consequently, these local loops mathematically inflate the global determinant, obscuring the gain of the main feedback loop [Middlebrook, International Journal of Circuit Theory and Applications, 1998].
+	
+	To isolate the loop gain of the main feedback loop—what a circuit designer actually cares about—we must invoke Bode's Return Ratio theorem [Bode, Network Analysis and Feedback Amplifier Design, 1945]. Bode defined the Return Difference $F$ with respect to a chosen reference parameter $W$ as the ratio of the total network determinant $\Delta$ to the "dead-system" determinant $\Delta^0$:
+	\begin{equation}
+		F = 1 + T = \frac{\Delta}{\Delta^0}
+	\end{equation}
+	
+	In Bode's framework, $W$ is a specific controlled source, typically the $g_m$ of an active device from the loop's forward gain. Setting $W = 0$ disconnects that source, so current no longer flows from the drain to the source when the gate is driven. This is the active element that vanishes to produce $\Delta^0$, breaking the main loop while leaving all passive loading and local minor loops perfectly intact.
+	
+	In the MNA and SFG picture, this parameter $W = g_m$ enters the admittance matrix $\mathbf{Y}$ as an off-diagonal entry, $\mathbf{Y}_{drain, gate} = g_m$. When transformed into the SFG adjacency matrix using \eqref{eq:A_built_by_admittance_matrix}, it becomes a directed SFG branch:
+	\begin{equation}
+		\mathbf{A}_{drain, gate} = -\frac{g_m}{\mathbf{Y}_{drain, drain}}
+	\end{equation}
+	Setting $W = g_m = 0$ to find the return ratio is therefore exactly equivalent to zeroing that single SFG branch entry. By constructing a modified adjacency matrix $\mathbf{A}^0$ where this specific element is zeroed out, we obtain the dead-system determinant $\Delta^0 = \det(\mathbf{I} - \mathbf{A}^0)$.
+	
+	Therefore, the exact, loading-accurate loop gain $T$ can be numerically extracted directly from the circuit matrices as:
+	\begin{equation}
+		T = \frac{\det(\mathbf{I} - \mathbf{A})}{\det(\mathbf{I} - \mathbf{A}^0)} - 1
+	\end{equation}
+	This matrix formulation strictly separates the principal loop gain from local minor loops while preserving all complex loading effects unaltered [Hurst, IEEE Transactions on Circuits and Systems II, 1991].
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	\section{Dual Loop Regulator Example}
+	
+	These circuit analysis techniques having been used for the VREG in Fig \ref{fig:dualLoop}, give rise to the SFG in Fig \ref{fig:signalFlowGraph} and lead to the following loop gain equation:
+	
+	
+	
+	\begin{gather}
+		T_{reg}(s) \approx \frac{G_{m2}R_2(1+G_{m1}R_1f)(1+s\frac{C_1}{G_{m1}f})(1+s\frac{C_{GS}}{g_{mp}})}{(1+sR_2C_2)(1+sR_1C_1)(1+s\frac{C_L}{g_{mp}})} - \nonumber\\
+		- \frac{(1+s\frac{C_{GS}}{g_{mp}})sC_{GS}R_2}{(1+sR_2C_2)(1+s\frac{C_L}{g_{mp}})} 
+	\end{gather}
+	
+	Eq. (13) indicates a three pole system with a pole associated with each of the three nodes denoted in Fig \ref{fig:dualLoop}, the DC loop gain determined by the voltage gains of the two OTAs within the two signal paths and a zero that appears due to the feedforwarding action of the inner loop on the outer loop. Another zero appears because of the $C_{GS}$ of the power stage. That same parasitic capacitance, if viewed bilaterally, yields a rhp pole, as indicated by the negative term seen in (3). 
+	The following inequalities turn into design guidelines:\\
+	
+
+	To maintain stability, we need to place the following constraints:
+	
+	The first zero in the transfer function must occur before the unity gain frequency, where the UGF has been computed as of a two-pole system with no dominant pole:
+	\begin{gather}
+		\frac{1+G_{m1}R_1f}{R_1C_1} < \sqrt{\frac{G_{m2}(1+G_{m1}R_1f)}{R_1C_1C_2}} \approx> \frac{G_{m1}f}{C_1} < \frac{G_{m2}}{C_2}
+	\end{gather}
+	We recognize this inequality also from (11).
+	
+	Last but not least, to ensure a suitable phase margin, the pole associated with the output node should be pushed up in frequency at least a decade above the unity gain bandwidth of the system:
+	\begin{gather}
+		\frac{g_{mp}}{C_L} >> \sqrt{\frac{G_{m2}(1+G_{m1}R_1f)}{R_1C_1C_2}}
+	\end{gather}
+	
+	Making use of the constraint obtained from (15), and knowing that 
+	
+	\begin{gather}
+		\sqrt{\frac{G_{m2}(1+G_{m1}R_1f)}{R_1C_1C_2}} < \sqrt{(\frac{G_{m2}}{C_2})^2}
+	\end{gather}
+	
+	
+	We can obtain a more restrictive constraint, that corresponds to (4), obtained using the classical feedback theory approach:
+	
+	\begin{gather}
+		\frac{g_{mp}}{C_L} >> \frac{G_{m2}}{C_2}
+	\end{gather}
+	
+	These inequalities have been put to use by designing a Dual Loop Voltage Regulator that is stable across a wide load current range: 0 - 10mA with a worst-case PM above 20$^\circ$  as shown in Fig \ref{fig:plots}.
+	
+	% \graphicspath{{E:\OneDrive\research\multiloop_transferFunctions\sset}}
+	
+	\begin{figure}[h]
+		\includegraphics[scale=0.35]{dualLoopOtaModelsPlots.png}
+		\caption{Loop Gains for Minimum and Maximum Load Current}
+		\label{fig:plots}
+	\end{figure}
+	
+	\section{Conclusion}
+	Meeting the demands of modern automotive PMICs requires advanced regulator topologies like the dual-loop architecture presented. Analyzing the stability of such complex systems necessitates however rigorous methods. This work highlighted the utility of Signal Flow Graphs combined with Driving Point Impedance techniques to provide a powerful framework for deriving transfer functions, understanding loop interactions, and establishing design guidelines for stable, high-performance, capless regulators.
+	
+	
+	\begin{thebibliography}{00}
+		\bibitem{b1} A. Ochoa, "A systematic approach to the analysis of general and feedback circuits and systems using signal flow graphs and driving-point impedance," in IEEE Transactions on Circuits and Systems II: Analog and Digital Signal Processing, vol. 45, no. 2, pp. 187-195, Feb. 1998
+		\bibitem{b2} J. Choma, "Signal flow analysis of feedback networks," in IEEE Transactions on Circuits and Systems, vol. 37, no. 4, pp. 455-463, April 1990
+		\bibitem{b3} Răducan, C.; Neag, M.; Grăjdeanu, A.; Țopa, M.; Negoiță, A. High-Precision Low-Temperature Drift LDO Regulator Tailored for Time-Domain Temperature Sensors. Sensors 2022, 22, 1518.
+	\end{thebibliography}	
+\end{document}

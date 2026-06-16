@@ -1,0 +1,93 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{stfloats}
+\usepackage{xcolor}
+\usepackage{mathtools}
+\usepackage{tikz}
+\usetikzlibrary{decorations.markings, arrows}
+\usepackage{amsthm}
+\usepackage[european]{circuitikz}
+\usepackage[a4paper, portrait, margin=0.6in]{geometry}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+		T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\ctikzset{tripoles/mos style=arrows}
+\ctikzset{transistors/arrow pos=end}	
+
+\begin{document}
+	
+
+
+	
+	\begin{figure}[b]
+		\centering
+		\begin{tikzpicture}[scale = 0.75, transform shape, midarrow/.style={decoration={markings, mark=at position 0.5 with {\arrow{stealth}}},postaction={decorate}}]
+			% Paths, nodes and wires:
+			\node[draw, circle, label=90:$v_{ref}$] (vref) at (0, 0) {};
+			\node[draw, circle, label=90:$I_{sc1}$] (isc1) at (2, 0) {};
+			\node[draw, circle, label=90:$v_{1}$] (v1) at (4, 0) {};
+			\node[draw, circle, label=90:$I_{sc2}$] (isc2) at (6, 0) {};
+			\node[draw, circle, label=90:$v_{2}$] (v2) at (8, 0) {};
+			\node[draw, circle, label=0:$I_{sc\_L}$] (iscl) at (9, -1) {};
+			\node[draw, circle, label=0:$v_{L}$] (vl) at (9, -2.5) {};
+			\node[draw, circle, label=-90:$I_{sc\_fb}$] (iscfb) at (6, -3) {};
+			\node[draw, circle, label=-90:$v_{fb}$] (vfb) at (4, -3) {};
+			
+			
+			\draw[midarrow](vref) -- node[above] {$G_{m1}$} (isc1);
+			\draw[midarrow](isc1) -- node[above] {$Z_{1}$} (v1);
+			\draw[midarrow](v1) -- node[above] {$G_{m2}$} (isc2);
+			\draw[midarrow](isc2) -- node[above] {$Z_{2}|| \frac{1}{sC_{gs}}$} (v2);
+			
+			\draw[midarrow, bend left = 35] (v2) to node[right] {$g_{mp}$} (iscl);
+			\draw[midarrow, bend right = 35] (v2) to node[left] {$sC_{gs}$} (iscl);
+			
+			\draw[midarrow, bend left = 30](iscl) to node[right] {$Z_{L} || \frac{1}{sC_{gs}} || R_1$} (vl);
+			\draw[midarrow, bend left = 30] (vl) to node[left] {$-g_{mp}$} (iscl);
+			\draw[midarrow, bend left = 50] (vl) to node[left] {$-G_{m2}$} (isc2);
+			\draw[midarrow, bend right = 15] (vl) to node[left] {$sC_{gs}$} (isc2);
+			
+			\draw[midarrow, bend left = 12] (vl) to node[below] {$G_{1}$} (iscfb);
+			\draw[midarrow](iscfb) -- node[above] {$R_{1} || R_{2}$} (vfb);
+			\draw[midarrow, bend left = 40] (vfb) to node[left]{$-G_{m1}$} (isc1);
+			
+			
+		\end{tikzpicture}		
+	\end{figure}
+	
+	
+	
+	\begin{figure}[b]
+		\centering
+		\begin{tikzpicture}[scale = 0.75, transform shape, midarrow/.style={decoration={markings, mark=at position 0.5 with {\arrow{stealth}}},postaction={decorate}}]
+			% Paths, nodes and wires:
+			\node[draw, circle, label=90:$v_{ref}$] (vref) at (0, 0) {};
+			\node[draw, circle, label=90:$I_{sc1}$] (isc1) at (2, 0) {};
+			\node[draw, circle, label=90:$v_{1}$] (v1) at (4, 0) {};
+			\node[draw, circle, label=0:$I_{sc\_L}$] (iscl) at (6, -1) {};
+			\node[draw, circle, label=0:$v_{L}$] (vl) at (6, -2.5) {};
+			
+			\draw[midarrow](isc1) -- node[above] {$Z_{1}$} (v1);h
+			\draw[midarrow](vref) -- node[above] {$G_{m1}$} (isc1);
+			
+			\draw[midarrow, bend left = 15] (v1) to node[right] {$g_{mp}$} (iscl);
+			\draw[midarrow, bend left = 10](iscl) to node[right] {$Z_{L}$} (vl);
+			
+			
+			\draw[midarrow, bend left = 40] (vl) to node[left]{$-G_{m1}$} (isc1);
+
+			
+			
+		\end{tikzpicture}		
+	\end{figure}
+	
+	
+	
+
+\end{document}

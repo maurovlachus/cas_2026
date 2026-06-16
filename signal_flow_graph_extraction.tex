@@ -1,0 +1,369 @@
+\documentclass[11pt, a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath, amssymb, amsfonts}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{decorations.markings}
+
+\geometry{margin=1in}
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+	backgroundcolor=\color{backcolour},   
+	commentstyle=\color{codegreen},
+	keywordstyle=\color{magenta},
+	numberstyle=\tiny\color{codegray},
+	stringstyle=\color{codepurple},
+	basicstyle=\ttfamily\footnotesize,
+	breakatwhitespace=false,         
+	breaklines=true,                 
+	captionpos=b,                    
+	keepspaces=true,                 
+	numbers=left,                    
+	numbersep=5pt,                  
+	showspaces=false,                
+	showstringspaces=false,
+	showtabs=false,                  
+	tabsize=2
+}
+\lstset{style=mystyle}
+
+\title{\textbf{Automated Signal Flow Graph Extraction and Loop Analysis from  SPECTRE Netlists}}
+\author{Rares Moldovan}
+\date{June 2026}
+
+\begin{document}
+	
+	\maketitle
+	
+	%	\begin{abstract}
+		%		This document outlines a theoretical framework and computational methodology for extracting a system's Signal Flow Graph (SFG) directly from standard SPICE simulator outputs (such as Cadence Spectre). By mathematically linking Modified Nodal Analysis (MNA) to SFG Adjacency Matrices, we demonstrate how to numerically evaluate loop gains, loop gains, and open-loop poles using only a circuit netlist and a DC operating point (\texttt{oppoint}) file. This bridges the gap between numerical circuit simulation and linear control theory.
+		%	\end{abstract}
+	
+	\tableofcontents
+	\vspace{1em}
+	\hrule
+	\vspace{2em}
+	
+	%	\section{Introduction}
+	%	In analog integrated circuit design, evaluating the stability of feedback loops requires a deep understanding of the open-loop gain, loop poles, and the loop gain. While SPICE simulators excel at numerical Modified Nodal Analysis (MNA), they hide the topological signal flow (forward paths vs. feedback paths) in a monolithic system of equations. 
+	%	
+	%	Conversely, control theory relies on Signal Flow Graphs (SFGs) and Mason's Gain Formula to visualize and compute loop interactions. The methodology described herein demonstrates that an SFG Adjacency Matrix can be algorithmically derived from the SPICE MNA matrix. This enables the automated extraction of exact loop gains and bandwidth constraints (poles) dynamically, without requiring the user to manually derive equations.
+	%	
+	\section{Mathematical Foundation: From MNA to SFG}
+	
+	\subsection{Modified Nodal Analysis (MNA)}
+	In a small-signal AC analysis, a linear or linearized circuit is represented by its Admittance Matrix $\mathbf{Y}(s)$. The relationship between the node voltages $\mathbf{v}(s)$ and the independent current sources $\mathbf{J}(s)$ is given by:
+	\begin{equation}
+		\mathbf{Y}(s)\mathbf{v}(s) = \mathbf{J}(s)
+	\end{equation}
+	The matrix $\mathbf{Y}(s)$ can be decomposed into a real conductance matrix $\mathbf{G}$ and a capacitance matrix $\mathbf{C}$:
+	\begin{equation}
+		\mathbf{Y}(s) = \mathbf{G} + s\mathbf{C}
+	\end{equation}
+	
+	\subsection{Deriving the SFG Adjacency Matrix}
+	A Signal Flow Graph maps a system into the state-space-like topological form:
+	\begin{equation}
+		\mathbf{v} = \mathbf{A}\mathbf{v} + \mathbf{B}\mathbf{u}
+	\end{equation}
+	where $\mathbf{A}$ is the Adjacency Matrix (branch gains between dependent nodes), $\mathbf{u}$ is the vector of external inputs, and $\mathbf{B}$ is the input coupling matrix.
+	
+	To transform the MNA equation into the SFG format, we split $\mathbf{Y}$ into its diagonal components ($\mathbf{Y}_{diag}$) and off-diagonal components ($\mathbf{Y}_{off}$):
+	\begin{equation}
+		(\mathbf{Y}_{diag} + \mathbf{Y}_{off})\mathbf{v} = \mathbf{J}
+	\end{equation}
+	\begin{equation}
+		\mathbf{Y}_{diag}\mathbf{v} = -\mathbf{Y}_{off}\mathbf{v} + \mathbf{J}
+	\end{equation}
+	By multiplying both sides by the inverse of the diagonal matrix ($\mathbf{Y}_{diag}^{-1}$), we isolate $\mathbf{v}$:
+	\begin{equation} \label{eq:sfg_derivation}
+		\mathbf{v} = \underbrace{(-\mathbf{Y}_{diag}^{-1} \mathbf{Y}_{off})}_{\mathbf{A}} \mathbf{v} + (\mathbf{Y}_{diag}^{-1}) \mathbf{J}
+	\end{equation}
+	
+	In standard nodal analysis, the independent driving vector $\mathbf{J}$ represents injected node currents. If the system's actual external inputs are voltages (e.g., a reference voltage $v_{ref}$), they manifest as currents injected into the nodes via transconductances or admittances. We can map these voltage inputs ($\mathbf{v}_{in}$) to injected currents via an input transconductance matrix $\mathbf{G}_{in}$:
+	\begin{equation}
+		\mathbf{J} = \mathbf{G}_{in} \mathbf{v}_{in}
+	\end{equation}
+	Substituting this back yields the exact SFG state formulation:
+	\begin{equation}
+		\mathbf{v} = \underbrace{(-\mathbf{Y}_{diag}^{-1} \mathbf{Y}_{off})}_{\mathbf{A}} \mathbf{v} + \underbrace{(\mathbf{Y}_{diag}^{-1}\mathbf{G}_{in})}_{\mathbf{B}} \underbrace{\mathbf{v}_{in}}_{\mathbf{u}}
+	\end{equation}
+	
+	Thus, the exact Signal Flow Graph Adjacency Matrix is defined as:
+	\begin{equation}
+		\mathbf{A}(s) = -\mathbf{Y}_{diag}^{-1}(s) \mathbf{Y}_{off}(s)
+	\end{equation}
+	Physically, the element $A_{ij}$ represents the transconductance from node $j$ to node $i$ multiplied by the total self-impedance at node $i$ ($Z_{ii} = 1/Y_{ii}$). This is the fundamental definition of a branch gain in an SFG.
+	
+	\section{Evaluating Loop Gain}
+	With the Adjacency matrix $\mathbf{A}(s)$ constructed, we can evaluate the feedback loop using control theory.
+	
+	\subsection{The Graph Determinant Method}
+	Mason's Gain Formula dictates that the denominator of any transfer function is the graph determinant $\Delta$. In matrix algebra, this is precisely the determinant of $(\mathbf{I} - \mathbf{A})$. 
+	\begin{equation}
+		\Delta = \det(\mathbf{I} - \mathbf{A}) = 1 - \sum L_i + \sum L_i L_j - \dots
+	\end{equation}
+	For a system dominated by a single negative feedback loop, the sum of loops $\sum L_i$ reduces to the main SFG loop gain $L$. The loop gain $T$ (often referred to as the engineering Loop Gain) is conventionally positive for negative feedback, meaning $T = -L$. 
+	
+	Therefore, we can numerically extract the loop gain directly from the matrix without knowing the specific node names:
+	\begin{equation}
+		T = \det(\mathbf{I} - \mathbf{A}) - 1
+	\end{equation}
+	
+	\subsection{The Explicit Path Method}
+	If the nodes defining the loop are known (e.g., $v_{out}$ and $v_{net1}$), the loop gain can be found by multiplying the forward matrix path by the feedback matrix path:
+	\begin{equation}
+		T = - \left( A_{\text{net1}, \text{vout}} \times A_{\text{vout}, \text{net1}} \right)
+	\end{equation}
+	Both methods are mathematically equivalent and yield the exact numerical loop gain.
+	
+	\section{Example: Simple Voltage Regulator}
+	To demonstrate the direct mapping between a topological Signal Flow Graph and the matrix formulation, consider the voltage regulator depicted in Figure \ref{fig:sfg_regulator}. 
+	
+	\begin{figure}[htpb]
+		\centering
+		\begin{tikzpicture}[scale = 0.75, transform shape, midarrow/.style={decoration={markings, mark=at position 0.5 with {\arrow{stealth}}},postaction={decorate}}]
+			% Paths, nodes and wires:
+			\node[draw, circle, label=90:$v_{ref}$] (vref) at (0, 0) {};
+			\node[draw, circle, label=90:$I_{sc1}$] (isc1) at (2, 0) {};
+			\node[draw, circle, label=90:$v_{1}$] (v1) at (4, 0) {};
+			\node[draw, circle, label=0:$I_{sc\_L}$] (iscl) at (6, -1) {};
+			\node[draw, circle, label=0:$v_{L}$] (vl) at (6, -2.5) {};
+			
+			\draw[midarrow](isc1) -- node[above] {$Z_{1}$} (v1);
+			\draw[midarrow](vref) -- node[above] {$G_{m1}$} (isc1);
+			
+			\draw[midarrow, bend left = 15] (v1) to node[right] {$g_{mp}$} (iscl);
+			\draw[midarrow, bend left = 10](iscl) to node[right] {$Z_{L}$} (vl);
+			
+			\draw[midarrow, bend left = 40] (vl) to node[left]{$-G_{m1}$} (isc1);
+		\end{tikzpicture}		
+		\caption{Signal Flow Graph of an NMOS voltage regulator using an OTA as an error amplifier.}
+		\label{fig:sfg_regulator}
+	\end{figure}
+	
+	The system consists of an OTA (transconductance $G_{m1}$, output impedance $Z_1$) driving a pass transistor (transconductance $g_{mp}$) into a load $Z_L$. From the visual representation, we can immediately write the sum-of-signals entering each node:
+	\begin{align}
+		I_{sc1} &= G_{m1}v_{ref} - G_{m1}v_L \\
+		v_1 &= Z_1 I_{sc1} \\
+		I_{sc\_L} &= g_{mp} v_1 \\
+		v_L &= Z_L I_{sc\_L}
+	\end{align}
+	
+	Defining the state vector of dependent nodes as $\mathbf{x} = [I_{sc1}, v_1, I_{sc\_L}, v_L]^T$, the algebraic equations perfectly translate into the matrix equation $\mathbf{x} = \mathbf{A}\mathbf{x} + \mathbf{B}\mathbf{u}$:
+	\begin{equation}
+		\begin{bmatrix} I_{sc1} \\ v_1 \\ I_{sc\_L} \\ v_L \end{bmatrix} 
+		= 
+		\underbrace{
+			\begin{bmatrix} 
+				0 & 0 & 0 & -G_{m1} \\ 
+				Z_1 & 0 & 0 & 0 \\ 
+				0 & g_{mp} & 0 & 0 \\ 
+				0 & 0 & Z_L & 0 
+			\end{bmatrix}
+		}_{\mathbf{A}}
+		\begin{bmatrix} I_{sc1} \\ v_1 \\ I_{sc\_L} \\ v_L \end{bmatrix} 
+		+ 
+		\begin{bmatrix} G_{m1} \\ 0 \\ 0 \\ 0 \end{bmatrix} v_{ref}
+	\end{equation}
+	
+	By rearranging this system to solve for $\mathbf{x}$, we yield the matrix $(\mathbf{I} - \mathbf{A})$:
+	\begin{equation}
+		\mathbf{I} - \mathbf{A} = 
+		\begin{bmatrix} 
+			1 & 0 & 0 & G_{m1} \\ 
+			-Z_1 & 1 & 0 & 0 \\ 
+			0 & -g_{mp} & 1 & 0 \\ 
+			0 & 0 & -Z_L & 1 
+		\end{bmatrix}
+	\end{equation}
+	
+	To compute the loop gain using the determinant method introduced in Section 3.1, we evaluate the determinant of $(\mathbf{I} - \mathbf{A})$:
+	\begin{equation}
+		\Delta = \det(\mathbf{I} - \mathbf{A}) = 1 + G_{m1} Z_1 g_{mp} Z_L
+	\end{equation}
+	The loop gain (Loop Gain) is simply:
+	\begin{equation}
+		T = \Delta - 1 = G_{m1} Z_1 g_{mp} Z_L
+	\end{equation}
+	This beautifully confirms the direct topological calculation derived by multiplying the forward paths and the feedback factor, proving that numerical matrices fundamentally capture visual SFG loops.
+	
+	\section{Extracting Open-Loop Poles}
+	The roots of the system are heavily tied to the Adjacency Matrix.
+	\begin{itemize}
+		\item \textbf{Closed-Loop Poles} occur when $\det(\mathbf{I} - \mathbf{A}(s)) = 0$. (The eigenvalues of $\mathbf{A}(s)$ equal 1).
+		\item \textbf{Open-Loop Poles} occur when the open-loop branch gains approach infinity.
+	\end{itemize}
+	
+	Looking at the construction of $\mathbf{A}(s)$, the branch gains are $A_{ij}(s) = -Y_{ij}(s) / Y_{ii}(s)$. The denominator of the open-loop gain is defined by the product of the main diagonal elements $Y_{ii}(s)$. Therefore, an open-loop pole exists wherever:
+	\begin{equation}
+		Y_{ii}(s) = 0
+	\end{equation}
+	Expanding $Y_{ii}(s)$ into its conductance and capacitance terms gives:
+	\begin{equation}
+		G_{ii} + sC_{ii} = 0 \implies s = -\frac{G_{ii}}{C_{ii}}
+	\end{equation}
+	This confirms circuit intuition: the open-loop poles are precisely the local $RC$ time constants of the individual nodes. By evaluating the diagonals of the separated $\mathbf{G}$ and $\mathbf{C}$ matrices, the script instantly calculates the exact bandwidth limits of the open-loop system.
+	
+	
+	\section{Extracting Poles from the Signal Flow Graph}
+	In linear systems, poles are the complex frequencies $s$ at which a system's state can change without an external input. In the matrix formulation, these are fundamentally linked to the eigenvalues of the system. However, the Signal Flow Graph highlights a profound divergence between topological math and analog design intuition regarding what constitutes a ``loop.'' 
+	
+	To an SFG, \textit{any} path that allows a signal to travel backward is a feedback loop. Therefore, a circuit with a global OTA feedback path and a local parasitic Miller capacitance ($C_{gd}$ or $C_{gs}$) contains \textit{two distinct loops} in its Adjacency Matrix $\mathbf{A}(s)$. Depending on how we evaluate the matrix, we can extract three different sets of poles.
+	
+	\subsection{Uncoupled Node Poles (Isolated Branches)}
+	The most fundamental bandwidth limit of a circuit is the isolated RC time constant of its individual nodes. In the SFG, a branch gain from node $j$ to node $i$ is defined as $A_{ij}(s) = -Y_{ij}(s) / Y_{ii}(s)$. The poles of these individual isolated branches occur where the denominator approaches zero:
+	\begin{equation}
+		Y_{ii}(s) = 0
+	\end{equation}
+	Expanding $Y_{ii}(s)$ into its conductance and capacitance terms yields:
+	\begin{equation}
+		G_{ii} + sC_{ii} = 0 \implies s = -\frac{G_{ii}}{C_{ii}}
+	\end{equation}
+	By evaluating only the main diagonal of the matrix and ignoring all off-diagonal terms, we mathematically break \textit{all} loops in the graph—both the global feedback and the local Miller effect. This yields the raw, uncoupled bandwidth of each node.
+	
+	\subsection{True Closed-Loop Poles (Full System)}
+	To find the physical poles of the complete, functioning circuit, we must evaluate the entire Signal Flow Graph with all loops closed. According to Mason's Rule, the system poles are the roots of the graph determinant:
+	\begin{equation}
+		\Delta(s) = \det(\mathbf{I} - \mathbf{A}(s)) = 0
+	\end{equation}
+	Because $\mathbf{A}(s)$ is a matrix of rational polynomials, solving this symbolically is computationally prohibitive. However, using our derivation from Equation \ref{eq:sfg_derivation}, setting $\det(\mathbf{I} - \mathbf{A}(s)) = 0$ is mathematically equivalent to setting the MNA determinant to zero:
+	\begin{equation}
+		\det(\mathbf{G} + s\mathbf{C}) = 0
+	\end{equation}
+	This is a standard Generalized Eigenvalue Problem. By computing the generalized eigenvalues of $(-\mathbf{G}, \mathbf{C})$, we numerically extract the exact Closed-Loop Poles of the system. This calculation automatically accounts for bandwidth extension and pole-splitting caused by the global feedback network.
+	
+	\subsection{True Open-Loop Poles (Miller-Inclusive)}
+	In analog design, an ``open-loop pole'' refers to the bandwidth of the system \textit{before} the global negative feedback is applied, but \textit{after} all internal parasitic local feedback (like the Miller effect) has been resolved. 
+	
+	Because the SFG rigorously treats the Miller effect as a feedback loop (via off-diagonal transcapacitance terms in $\mathbf{C}$), the uncoupled poles (Section 4.1) fail to capture it, while the closed-loop poles (Section 4.2) include the global feedback.
+	
+	To extract the true analog open-loop poles directly from the SFG, we must mathematically sever the global loop while leaving the local Miller loops intact. In the SFG Adjacency Matrix $\mathbf{A}(s)$, we achieve this by erasing the specific branch that closes the global loop. For example, if the global feedback travels from $v_{out}$ to $v_{net1}$, we force:
+	\begin{equation}
+		A_{\text{net1}, \text{vout}}(s) = 0
+	\end{equation}
+	By finding the roots of the determinant of this modified sub-graph, we perfectly extract the Miller-shifted open-loop poles. 
+	
+	Computationally, modifying the symbolic $\mathbf{A}(s)$ matrix is slow. Instead, we apply the exact same topological break to the numerical $\mathbf{G}$ matrix. By subtracting the transconductance of the global feedback element (e.g., $G_{m\_OTA}$) from the corresponding off-diagonal entry in $\mathbf{G}$, we sever the loop topologically:
+	\begin{equation}
+		\mathbf{G}_{open\_loop} = \mathbf{G} \text{ with global feedback entry set to 0}
+	\end{equation}
+	We then solve the Generalized Eigenvalue Problem for the severed system:
+	\begin{equation}
+		\det(\mathbf{G}_{open\_loop} + s\mathbf{C}) = 0
+	\end{equation}
+	This hybrid approach leverages topological control theory to isolate the precise loop of interest, and linear algebra to compute the exact open-loop poles in a fraction of a millisecond.
+	
+	\subsection{Example: True Open-Loop Poles of the Voltage Regulator}
+	To illustrate this computationally, we examine the simple NMOS voltage regulator from Section 3. Let the AC state vector consist of the internal OTA output node ($v_1$) and the regulator output node ($v_L$). Thus, $\mathbf{v} = [v_1, v_L]^T$. 
+	
+	The independent input to the system is the reference voltage $v_{ref}$. The OTA converts this voltage into an injected AC current $J_{in} = G_{m1}v_{ref}$ entering node $v_1$. This forms our independent source vector $\mathbf{J} = [G_{m1}v_{ref}, 0]^T$.
+	
+	From Kirchhoff's Current Law, we construct the fundamental MNA equation for the circuit:
+	\begin{equation}
+		\mathbf{Y}(s)\mathbf{v} = \mathbf{J}
+	\end{equation}
+	
+	By separating the admittances into their real conductive parts and imaginary capacitive parts ($\mathbf{Y}(s) = \mathbf{G}_{closed} + s\mathbf{C}$), we can explicitly write the full closed-loop system of equations. The pass-gate transconductance ($g_{mp}$) pulls current from $V_{DD}$ (AC ground) into $v_L$, and the parasitic gate-to-source capacitance ($C_{gs}$) couples the two nodes:
+	\begin{equation}
+		\left( \underbrace{
+			\begin{bmatrix}
+				G_1 & \mathbf{G_{m1}} \\
+				-g_{mp} & G_L + g_{ds} + g_{mp}
+			\end{bmatrix}
+		}_{\mathbf{G}_{closed}}
+		+ s 
+		\underbrace{
+			\begin{bmatrix}
+				C_1 & 0 \\
+				0 & C_L 
+			\end{bmatrix}
+		}_{\mathbf{C}} \right)
+		\begin{bmatrix}
+			v_1 \\ v_L
+		\end{bmatrix}
+		=
+		\begin{bmatrix}
+			G_{m1} v_{ref} \\ 0
+		\end{bmatrix}
+	\end{equation}
+	
+	Notice the $\mathbf{G_{m1}}$ term in the top-right entry of the conductance matrix. This represents the global negative feedback: the OTA sensing the output voltage $v_L$ and injecting a proportional current back into $v_1$. Because this term is present, the roots of $\det(\mathbf{G}_{closed} + s\mathbf{C}) = 0$ will yield the \textit{closed-loop} poles.
+	
+	\textbf{Step 1: Sever the Global Loop.} 
+	To find the true open-loop poles required for stability analysis, we mathematically break the global loop. We do this by forcing the global feedback entry in the conductance matrix to zero:
+	\begin{equation}
+		\mathbf{G}_{open} = 
+		\begin{bmatrix}
+			G_1 & \mathbf{0} \\
+			-g_{mp} & G_L + g_{ds} + g_{mp}
+		\end{bmatrix}
+	\end{equation}
+	
+	\textbf{Step 2: Formulate the Generalized Eigenvalue Problem.}
+	We evaluate the determinant of the severed system:
+	\begin{equation}
+		\det(\mathbf{G}_{open} + s\mathbf{C}) = 0
+	\end{equation}
+	Defining the total self-capacitances as $C_{11} = C_1 + C_{gd} + C_{gs}$ and $C_{22} = C_L + C_{gs}$, and the total output conductance as $G_{out} = G_L + g_{ds} + g_{mp}$, the matrix expansion becomes:
+	\begin{equation}
+		\det \begin{bmatrix}
+			G_1 + sC_{1} & 0 \\
+			-g_{mp} & G_{out} + sC_{2}
+		\end{bmatrix} = 0
+	\end{equation}
+	
+	\textbf{Step 3: Solve for the Characteristic Equation.}
+	Expanding the determinant algebraically yields:
+	\begin{equation}
+		(G_1 + sC_{1})(G_{out} + sC_{2}) = 0
+	\end{equation}
+
+	
+	
+	By applying a numerical Generalized Eigenvalue solver (such as \texttt{scipy.linalg.eigvals}) to the tuple $(-\mathbf{G}_{open}, \mathbf{C})$, the script instantly calculates the roots of this second-order polynomial without requiring the user to perform any symbolic algebraic derivation. This effortlessly provides the designer with the exact, Miller-shifted open-loop poles required for Bode plot phase margin analysis.
+	
+	
+	\section{Implementation: SPICE to Python}
+	To automate this, we bypass the need to symbolically write the MNA equations by parsing two output files from a Spectre simulation.
+	
+	\subsection{Parsing the Netlist (\texttt{input.scs})}
+	The SPICE netlist contains the structural definition of the circuit. A Python script parses this file to extract:
+	\begin{enumerate}
+		\item \textbf{AC Grounds:} Any node connected to a DC voltage source (e.g., \texttt{Vdd}, \texttt{Vref}) is treated as an AC short circuit. These nodes are excluded from the state vector.
+		\item \textbf{Passives:} Resistors, Capacitors, and VCCS instances are parsed. Their values are stamped into the $\mathbf{G}$ and $\mathbf{C}$ matrices using standard MNA stamping rules.
+	\end{enumerate}
+	
+	\subsection{Parsing the Operating Point (\texttt{oppoint.txt})}
+	Hierarchical circuits obscure the final flat node names of transistors. However, the `dcOpInfo` analysis in Spectre flattens the hierarchy and provides the exact terminal connections ($d, g, s, b$) alongside the evaluated small-signal parameters ($g_m, g_{ds}$, etc.).
+	The parser:
+	\begin{enumerate}
+		\item Identifies the transistor and its terminal node strings.
+		\item Extracts $g_m$ and $g_{ds}$ (and parasitic capacitances if required).
+		\item Stamps $g_{ds}$ into the $\mathbf{G}$ matrix across the Drain and Source nodes.
+		\item Stamps a VCCS of value $g_m$ controlled by the Gate-Source voltage into the Drain and Source nodes.
+	\end{enumerate}
+	
+	\subsection{Computational Flow}
+	Once the $\mathbf{G}$ and $\mathbf{C}$ matrices are dynamically populated, the algorithm executes the following sequence:
+	\begin{enumerate}
+		\item Computes Open-Loop Poles: $p_i = -G_{ii}/C_{ii}$ for all nodes.
+		\item Evaluates the admittance matrix at a requested frequency: $\mathbf{Y} = \mathbf{G} + (j 2\pi f)\mathbf{C}$.
+		\item Derives the Adjacency Matrix: $\mathbf{A} = -\mathbf{Y}_{diag}^{-1} \mathbf{Y}_{off}$.
+		\item Computes the Closed-Loop loop gain: $T = \det(\mathbf{I} - \mathbf{A}) - 1$.
+	\end{enumerate}
+	
+	\section{Conclusion}
+	By translating the Modified Nodal Analysis methodology into the domain of Signal Flow Graphs, analog designers can extract highly insightful control-theory metrics directly from raw SPICE output. This scripted methodology completely automates the extraction of DC loop gains, phase margins at specific frequencies, and open-loop poles, serving as a powerful verification tool for complex feedback regulators.
+	
+\end{document}
